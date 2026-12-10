@@ -1,0 +1,529 @@
+# =====================================
+# SUNRISE CLINIC MANAGEMENT SYSTEM
+# =====================================
+
+import mysql.connector
+import os
+
+# Import login function from login.py
+from login import login_user
+
+
+# =====================================
+# DATABASE CONNECTION
+# =====================================
+
+connection = mysql.connector.connect(
+    host="localhost",
+    user="root",
+    password=os.environ.get("CLINIC_DB_PASSWORD", ""),
+    database="sunrise_clinic"
+)
+
+cursor = connection.cursor()
+
+
+# =====================================
+# HELPER FUNCTION
+# =====================================
+
+def get_patient(patient_id):
+
+    sql = """
+    SELECT *
+    FROM Patients
+    WHERE Patient_ID = %s
+    """
+
+    cursor.execute(sql, (patient_id,))
+    return cursor.fetchone()
+
+
+# =====================================
+# 1. REGISTER PATIENT
+# =====================================
+
+def register_patient():
+
+    first_name = input("Enter First Name: ")
+    last_name = input("Enter Last Name: ")
+    phone = input("Enter Phone Number: ")
+    address = input("Enter Address: ")
+
+    sql = """
+    INSERT INTO Patients
+    (First_Name, Last_Name, Phone, Address)
+    VALUES (%s, %s, %s, %s)
+    """
+
+    values = (
+        first_name,
+        last_name,
+        phone,
+        address
+    )
+
+    cursor.execute(sql, values)
+    connection.commit()
+
+    patient_id = cursor.lastrowid
+
+    print("\nPatient Registered Successfully!")
+    print(f"Generated Patient ID: {patient_id}")
+
+
+# =====================================
+# 2. BOOK APPOINTMENT
+# =====================================
+
+def book_appointment():
+
+    patient_id = input("Enter Patient ID: ")
+
+    patient = get_patient(patient_id)
+
+    if not patient:
+        print("Patient not found!")
+        return
+
+    appointment_date = input(
+        "Enter Appointment Date (YYYY-MM-DD): "
+    )
+
+    appointment_time = input(
+        "Enter Appointment Time (HH:MM:SS): "
+    )
+
+    sql = """
+    INSERT INTO Appointments
+    (Patient_ID, Appointment_Date, Appointment_Time)
+    VALUES (%s, %s, %s)
+    """
+
+    values = (
+        patient_id,
+        appointment_date,
+        appointment_time
+    )
+
+    cursor.execute(sql, values)
+    connection.commit()
+
+    print("Appointment Booked Successfully!")
+
+
+# =====================================
+# 3. CAPTURE VITALS
+# =====================================
+
+def capture_vitals():
+
+    patient_id = input("Enter Patient ID: ")
+
+    patient = get_patient(patient_id)
+
+    if not patient:
+        print("Patient not found!")
+        return
+
+    blood_pressure = input("Blood Pressure: ")
+    temperature = input("Temperature: ")
+    weight = input("Weight (kg): ")
+
+    sql = """
+    INSERT INTO Vitals
+    (Patient_ID, Blood_Pressure, Temperature, Weight)
+    VALUES (%s, %s, %s, %s)
+    """
+
+    values = (
+        patient_id,
+        blood_pressure,
+        temperature,
+        weight
+    )
+
+    cursor.execute(sql, values)
+    connection.commit()
+
+    print("Vitals Saved Successfully!")
+
+
+# =====================================
+# 4. CONSULTATION
+# =====================================
+
+def consultation():
+
+    patient_id = input("Enter Patient ID: ")
+
+    patient = get_patient(patient_id)
+
+    if not patient:
+        print("Patient not found!")
+        return
+
+    diagnosis = input("Diagnosis: ")
+    treatment = input("Treatment: ")
+
+    sql = """
+    INSERT INTO Consultations
+    (Patient_ID, Diagnosis, Treatment)
+    VALUES (%s, %s, %s)
+    """
+
+    values = (
+        patient_id,
+        diagnosis,
+        treatment
+    )
+
+    cursor.execute(sql, values)
+    connection.commit()
+
+    print("Consultation Saved Successfully!")
+
+
+# =====================================
+# 5. GENERATE REPORT
+# =====================================
+
+def generate_report():
+
+    patient_id = input("Enter Patient ID: ")
+
+    cursor.execute("""
+    SELECT
+        p.Patient_ID,
+        p.First_Name,
+        p.Last_Name,
+        p.Phone,
+        p.Address,
+        a.Appointment_Date,
+        a.Appointment_Time
+    FROM Patients p
+    LEFT JOIN Appointments a
+        ON p.Patient_ID = a.Patient_ID
+    WHERE p.Patient_ID = %s
+    ORDER BY a.Appointment_ID DESC
+    LIMIT 1
+    """, (patient_id,))
+
+    report = cursor.fetchone()
+
+    if not report:
+        print("Patient not found!")
+        return
+
+    print("\n================================")
+    print("       PATIENT REPORT")
+    print("================================")
+
+    print(f"\nPatient ID: {report[0]}")
+    print(f"First Name: {report[1]}")
+    print(f"Last Name: {report[2]}")
+    print(f"Phone: {report[3]}")
+    print(f"Address: {report[4]}")
+
+    if report[5] is not None:
+
+        print("\n--- APPOINTMENT ---")
+        print(f"Date: {report[5]}")
+        print(f"Time: {report[6]}")
+
+    cursor.execute("""
+    SELECT
+        Blood_Pressure,
+        Temperature,
+        Weight
+    FROM Vitals
+    WHERE Patient_ID = %s
+    ORDER BY Vital_ID DESC
+    LIMIT 1
+    """, (patient_id,))
+
+    vitals = cursor.fetchone()
+
+    if vitals:
+
+        print("\n--- VITALS ---")
+        print(f"Blood Pressure: {vitals[0]}")
+        print(f"Temperature: {vitals[1]}")
+        print(f"Weight: {vitals[2]} kg")
+
+    cursor.execute("""
+    SELECT
+        Diagnosis,
+        Treatment,
+        Consultation_Date
+    FROM Consultations
+    WHERE Patient_ID = %s
+    ORDER BY Consultation_ID DESC
+    LIMIT 1
+    """, (patient_id,))
+
+    consultation_record = cursor.fetchone()
+
+    if consultation_record:
+
+        print("\n--- CONSULTATION ---")
+        print(f"Diagnosis: {consultation_record[0]}")
+        print(f"Treatment: {consultation_record[1]}")
+        print(f"Date: {consultation_record[2]}")
+
+    print("\n================================")
+
+
+# =====================================
+# 6. UPDATE PATIENT
+# =====================================
+
+def update_patient():
+
+    patient_id = input("Enter Patient ID: ")
+
+    patient = get_patient(patient_id)
+
+    if not patient:
+        print("Patient not found!")
+        return
+
+    phone = input("Enter New Phone Number: ")
+    address = input("Enter New Address: ")
+
+    sql = """
+    UPDATE Patients
+    SET Phone = %s,
+        Address = %s
+    WHERE Patient_ID = %s
+    """
+
+    cursor.execute(sql, (phone, address, patient_id))
+    connection.commit()
+
+    print("Patient Updated Successfully!")
+
+
+# =====================================
+# 7. DELETE PATIENT
+# =====================================
+
+def delete_patient():
+
+    patient_id = input("Enter Patient ID: ")
+
+    patient = get_patient(patient_id)
+
+    if not patient:
+        print("Patient not found!")
+        return
+
+    # Delete child records first
+
+    cursor.execute(
+        "DELETE FROM Appointments WHERE Patient_ID = %s",
+        (patient_id,)
+    )
+
+    cursor.execute(
+        "DELETE FROM Vitals WHERE Patient_ID = %s",
+        (patient_id,)
+    )
+
+    cursor.execute(
+        "DELETE FROM Consultations WHERE Patient_ID = %s",
+        (patient_id,)
+    )
+
+    # Delete the linked login account first
+    cursor.execute(
+        "DELETE FROM users WHERE patient_id = %s",
+        (patient_id,)
+    )
+
+    cursor.execute(
+        "DELETE FROM Patients WHERE Patient_ID = %s",
+        (patient_id,)
+    )
+
+    connection.commit()
+
+    print("Patient Deleted Successfully!")
+
+
+# =====================================
+# 8. ADD DOCTOR
+# =====================================
+
+def add_doctor():
+
+    doctor_name = input("Enter Doctor Name: ")
+    doctor_last_name = input("Enter Doctor Last Name: ")
+    speciality = input("Enter Speciality: ")
+    contact_number = input("Enter Contact Number: ")
+
+    # Combine first and last names because
+    # your existing doctors table has one name column.
+    full_name = doctor_name + " " + doctor_last_name
+
+    sql = """
+    INSERT INTO doctors
+    (doctor_name, speciality, contact_number)
+    VALUES (%s, %s, %s)
+    """
+
+    values = (
+        full_name,
+        speciality,
+        contact_number
+    )
+
+    cursor.execute(sql, values)
+    connection.commit()
+
+    print("\nDoctor Added Successfully!")
+    print("Doctor ID:", cursor.lastrowid)
+
+
+# =====================================
+# 9. VIEW DOCTORS
+# =====================================
+
+def view_doctors():
+
+    cursor.execute("SELECT * FROM doctors")
+
+    doctors = cursor.fetchall()
+
+    if not doctors:
+        print("No doctors found.")
+        return
+
+    print("\n===== DOCTOR LIST =====")
+
+    for doctor in doctors:
+
+        print(f"""
+Doctor ID      : {doctor[0]}
+Doctor Name    : {doctor[1]}
+Speciality     : {doctor[2]}
+Contact Number : {doctor[3]}
+---------------------------------
+""")
+
+
+# =====================================
+# 10. PATIENT / DOCTOR LOGIN
+# =====================================
+
+def clinic_login():
+
+    print("\n================================")
+    print("       CLINIC LOGIN")
+    print("================================")
+
+    user = login_user(connection)
+
+    if user is None:
+        print("Login failed. Please try again.")
+        return
+
+    if user["role"] == "patient":
+
+        print("\n===== PATIENT LOGIN SUCCESSFUL =====")
+        print("Welcome:", user["username"])
+        print("Patient ID:", user["patient_id"])
+
+    elif user["role"] == "doctor":
+
+        print("\n===== DOCTOR LOGIN SUCCESSFUL =====")
+        print("Welcome:", user["username"])
+        print("Doctor ID:", user["doctor_id"])
+
+    else:
+        print("Unknown user role.")
+
+
+# =====================================
+# MAIN MENU
+# =====================================
+
+def main_menu():
+
+    while True:
+
+        print("""
+========================================
+   SUNRISE CLINIC MANAGEMENT SYSTEM
+========================================
+
+1. Register Patient
+2. Book Appointment
+3. Capture Vitals
+4. Consultation
+5. Generate Report
+6. Update Patient
+7. Delete Patient
+8. Add Doctor
+9. View Doctors
+10. Patient / Doctor Login
+11. Exit
+
+========================================
+""")
+
+        choice = input("Select an Option: ")
+
+        if choice == "1":
+            register_patient()
+
+        elif choice == "2":
+            book_appointment()
+
+        elif choice == "3":
+            capture_vitals()
+
+        elif choice == "4":
+            consultation()
+
+        elif choice == "5":
+            generate_report()
+
+        elif choice == "6":
+            update_patient()
+
+        elif choice == "7":
+            delete_patient()
+
+        elif choice == "8":
+            add_doctor()
+
+        elif choice == "9":
+            view_doctors()
+
+        elif choice == "10":
+            clinic_login()
+
+        elif choice == "11":
+            print(
+                "Thank you for using Sunrise Clinic Management System."
+            )
+            break
+
+        else:
+            print("Invalid option. Please try again.")
+
+
+# =====================================
+# RUN PROGRAM
+# =====================================
+
+if __name__ == "__main__":
+
+    try:
+        main_menu()
+
+    finally:
+        cursor.close()
+        connection.close()
+        print("Database connection closed.")
